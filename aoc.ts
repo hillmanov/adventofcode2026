@@ -29,8 +29,9 @@ Advent of Code ${YEAR}
 
 Run options:
   --example, -e                 Use dayNN/example.txt instead of input.txt
-  --iterations, -n <count>      Run each part this many times (for timing)
-  --timing <min|max|average|median>   How to combine timings (default: min)
+  --iterations, -n <count>      Run each part this many times. The first run is
+                                shown as Cold; runs 2..n are combined into Warm
+  --timing <min|max|average|median>   How to combine the warm runs (default: median)
 `;
 
 // ---------- shared actions ----------
@@ -307,7 +308,8 @@ async function interactive() {
       });
       cancelled(n);
       const timing = await p.select<TimingStrategy>({
-        message: "Report which timing?",
+        message: "Combine the warm runs how?",
+        initialValue: "median",
         options: TIMING_STRATEGIES.map((t) => ({ value: t, label: t })),
       });
       cancelled(timing);
@@ -390,7 +392,7 @@ async function main() {
     return interactive();
   }
 
-  const timing = (values.timing as string | undefined) ?? "min";
+  const timing = (values.timing as string | undefined) ?? "median";
   if (!TIMING_STRATEGIES.includes(timing as TimingStrategy)) fail(`Unknown timing "${timing}".`);
   const iterations = values.iterations ? Number(values.iterations) : 1;
   if (!Number.isInteger(iterations) || iterations < 1) fail("--iterations must be a positive whole number.");

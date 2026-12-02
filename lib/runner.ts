@@ -22,10 +22,15 @@ export type RunOptions = {
 type PartResult = {
   ran: boolean;
   value: unknown;
+  /** The first run: includes JIT compilation and cold caches. */
   time: number;
+  /** Runs 2..n combined with the timing strategy; NaN with a single iteration. */
+  warm: number;
   expected: unknown;
   correct: boolean | null;
   error?: string;
+  /** The thrown value, kept so the full stack can be printed after the table. */
+  thrown?: unknown;
 };
 
 type DayResult = { day: number; parts: [PartResult, PartResult] };
@@ -53,7 +58,7 @@ async function runPart(
   strategy: TimingStrategy,
   example: boolean,
 ): Promise<PartResult> {
-  const result: PartResult = { ran: false, value: null, time: NaN, expected, correct: null };
+  const result: PartResult = { ran: false, value: null, time: NaN, warm: NaN, expected, correct: null };
   if (typeof fn !== "function") return result;
   result.ran = true;
   const runtimes: number[] = [];
@@ -63,13 +68,15 @@ async function runPart(
       result.value = await fn();
       runtimes.push(performance.now() - start);
     }
-    result.time = getTiming(runtimes, strategy);
+    result.time = runtimes[0];
+    if (runtimes.length > 1) result.warm = getTiming(runtimes.slice(1), strategy);
     // Recorded answers belong to the real input, so don't compare in example mode.
     if (!example && expected !== null && expected !== undefined) {
       result.correct = result.value === expected;
     }
   } catch (err) {
     result.error = err instanceof Error ? err.message : String(err);
+    result.thrown = err;
     result.correct = false;
   }
   return result;
@@ -104,18 +111,39 @@ function answerCell(p: PartResult): string {
 }
 
 const ms = (t: number) => (Number.isNaN(t) ? "N/A" : `${t.toFixed(3)} ms`);
-const partTime = (p: PartResult) => (p.ran && !p.error ? p.time : 0);
+const ok = (p: PartResult) => p.ran && !p.error;
+const coldTime = (p: PartResult) => (ok(p) ? p.time : 0);
+const warmTime = (p: PartResult) => (ok(p) ? p.warm : 0);
 
-export function timingsTable(results: DayResult[]): string {
+/**
+ * `warmLabel` adds Warm and Total Warm columns (runs 2..n), titled with the
+ * timing strategy. Leave it out for single runs, where there is no warm time.
+ * Warm totals add up each part's warm time.
+ */
+export function timingsTable(results: DayResult[], warmLabel?: string): string {
   type Row = { row: string[]; type: "header" | "day" | "part2" | "total" };
-  const data: Row[] = [{ row: ["Day", "Part", "Answer", "Time (ms)", "Total Time (ms)"], type: "header" }];
+  const warm = Boolean(warmLabel);
+  const warmCell = (p: PartResult) => (warm ? [ok(p) ? ms(p.warm) : ""] : []);
+  const sum = (ps: PartResult[]) => [ms(ps.reduce((t, p) => t + coldTime(p), 0)), ...(warm ? [ms(ps.reduce((t, p) => t + warmTime(p), 0))] : [])];
 
-  for (const { day, parts: [a, b] } of results) {
-    data.push({ row: [`Day ${day}`, "Part 1", answerCell(a), a.ran ? ms(a.time) : "", ms(partTime(a) + partTime(b))], type: "day" });
-    data.push({ row: ["", "Part 2", answerCell(b), b.ran ? ms(b.time) : "", ""], type: "part2" });
+  const header = [
+    "Day", "Part", "Answer", "Cold (ms)",
+    ...(warm ? [`Warm ${warmLabel} (ms)`] : []),
+    "Total Cold (ms)",
+    ...(warm ? [`Total Warm ${warmLabel} (ms)`] : []),
+  ];
+  const totalCols = warm ? 2 : 1;
+  const firstTotal = header.length - totalCols;
+  const blankTotals = Array(totalCols).fill("");
+
+  const data: Row[] = [{ row: header, type: "header" }];
+  for (const { day, parts } of results) {
+    const [a, b] = parts;
+    data.push({ row: [`Day ${day}`, "Part 1", answerCell(a), a.ran ? ms(a.time) : "", ...warmCell(a), ...sum(parts)], type: "day" });
+    data.push({ row: ["", "Part 2", answerCell(b), b.ran ? ms(b.time) : "", ...warmCell(b), ...blankTotals], type: "part2" });
   }
-  const total = results.reduce((acc, r) => acc + partTime(r.parts[0]) + partTime(r.parts[1]), 0);
-  data.push({ row: ["Total", "", "", "", ms(total)], type: "total" });
+  const all = results.flatMap((r) => r.parts);
+  data.push({ row: ["Total", ...Array(firstTotal - 1).fill(""), ...sum(all)], type: "total" });
 
   const config: TableUserConfig = {
     columns: [
@@ -123,16 +151,19 @@ export function timingsTable(results: DayResult[]): string {
       { alignment: "left" },
       { alignment: "right", width: 40, wrapWord: true },
       { alignment: "right" },
-      { alignment: "center" },
+      ...(warm ? [{ alignment: "right" as const }] : []),
+      ...Array(totalCols).fill({ alignment: "center" as const }),
     ],
     spanningCells: data.flatMap((r, row): SpanningCellConfig[] => {
       if (r.type === "day") {
         return [
           { col: 0, row, rowSpan: 2, verticalAlignment: "middle" },
-          { col: 4, row, rowSpan: 2, verticalAlignment: "middle" },
+          ...Array.from({ length: totalCols }, (_, i): SpanningCellConfig => ({
+            col: firstTotal + i, row, rowSpan: 2, verticalAlignment: "middle",
+          })),
         ];
       }
-      if (r.type === "total") return [{ col: 0, row, colSpan: 4, alignment: "right" }];
+      if (r.type === "total") return [{ col: 0, row, colSpan: firstTotal, alignment: "right" }];
       return [];
     }),
   };
@@ -145,13 +176,15 @@ export async function run(opts: RunOptions = {}): Promise<{ table: string; resul
   const resolved = {
     part: opts.part ?? null,
     iterations: Math.max(1, opts.iterations ?? 1),
-    timing: opts.timing ?? "min",
+    timing: opts.timing ?? "median",
     example: opts.example ?? false,
   };
   if (resolved.example) process.env.AOC_EXAMPLE = "1";
   else delete process.env.AOC_EXAMPLE;
 
+  const warmLabel = resolved.iterations > 1 ? resolved.timing : undefined;
   const results: DayResult[] = [];
+  const loadErrors: { day: number; err: unknown }[] = [];
   for (const day of days) {
     if (!existsSync(path.join(dayDir(day), "index.ts"))) {
       console.error(`Day ${day} has no index.ts. Start it first.`);
@@ -160,17 +193,37 @@ export async function run(opts: RunOptions = {}): Promise<{ table: string; resul
     try {
       results.push(await runDay(day, resolved));
     } catch (err) {
-      console.error(`Error loading day ${day}:`, err);
+      loadErrors.push({ day, err });
     }
     if (opts.live) {
       console.clear();
-      console.log(timingsTable(results));
+      console.log(timingsTable(results, warmLabel));
+      printErrors(results, loadErrors);
     }
   }
-  if (results.length === 0) return { table: "", results };
-  const out = timingsTable(results);
-  if (!opts.live) console.log(out);
+  const out = results.length ? timingsTable(results, warmLabel) : "";
+  if (!opts.live) {
+    if (out) console.log(out);
+    printErrors(results, loadErrors);
+  }
+  if (loadErrors.length || results.some((r) => r.parts.some((p) => p.thrown !== undefined))) {
+    process.exitCode = 1;
+  }
   return { table: out, results };
+}
+
+/** Print each error in full (message, code frame, stack) below the table. */
+function printErrors(results: DayResult[], loadErrors: { day: number; err: unknown }[]) {
+  const show = (title: string, err: unknown) => {
+    console.error(`\n💥 ${title}`);
+    console.error(Bun.inspect(err, { colors: process.stderr.isTTY }));
+  };
+  for (const { day, err } of loadErrors) show(`Day ${day} failed to load`, err);
+  for (const { day, parts } of results) {
+    parts.forEach((p, i) => {
+      if (p.thrown !== undefined) show(`Day ${day} part ${i + 1}`, p.thrown);
+    });
+  }
 }
 
 /** Replace the Timings section of README.md. */
