@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Secrets
+.session
+.env
+.env.*
+
+# Puzzle inputs: Advent of Code asks people not to publish them.
+# example.txt files are kept, since they come from the public puzzle text.
+input.txt
+
+# Native builds (Zig -> WASM via a day's build.js, like 2024 day 22)
+*.wasm
+.zig-cache/
+zig-cache/
+zig-out/
+
+# Bun / TypeScript output
+*.tsbuildinfo
+dist/
+out/
+
+# Logs and scratch files
+*.log
+*.tmp
+.cache/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+Session.vim
+.netrwhist
+
+# Claude Code machine-local settings
+.claude/settings.local.json
+
+# Syncthing
+.stfolder
+.stignore
+.stversions/
+*.sync-conflict-*
+
+# OS
+.DS_Store
+Thumbs.db

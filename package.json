@@ -1,0 +1,21 @@
+{
+  "name": "adventofcode2026",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "aoc": "bun aoc.ts",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/lodash": "^4.17.0"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.0.0",
+    "lodash": "^4.17.21",
+    "table": "^6.9.0"
+  }
+}
