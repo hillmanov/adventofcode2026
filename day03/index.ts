@@ -45,7 +45,7 @@ const grid = await getInput();
 
   let squares = 0;
   treePoints.forEach(cornerTL => {
-    const candidates = treePoints.filter(t => t.col > cornerTL.col && t.row >= cornerTL.row);
+    const candidates = treePoints.filter(t => t.col > cornerTL.col && t.row >= cornerTL.row && (t.row - cornerTL.row <= cornerTL.col));
     for (const cornerTR of candidates) {
       const deltaRow = cornerTR.row - cornerTL.row;
       const deltaCol = cornerTR.col - cornerTL.col;
