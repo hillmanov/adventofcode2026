@@ -1,8 +1,5 @@
 #!/usr/bin/env bun
-/**
- * Advent of Code helper. Run `bun aoc` with no arguments for a menu,
- * or `bun aoc help` for the direct commands.
- */
+
 import * as p from "@clack/prompts";
 import { parseArgs } from "util";
 import { $ } from "bun";
@@ -42,7 +39,6 @@ function fmtDuration(ms: number): string {
   return h ? `${h}h ${m}m ${sec}s` : m ? `${m}m ${sec}s` : `${sec}s`;
 }
 
-/** The day you most likely want to work on next. */
 function suggestedDay(): number {
   const unlocked = latestUnlockedDay();
   const started = new Set(existingDays());

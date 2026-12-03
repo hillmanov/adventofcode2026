@@ -22,18 +22,15 @@ export type RunOptions = {
 type PartResult = {
   ran: boolean;
   value: unknown;
-  /** The first run: includes JIT compilation and cold caches. */
   time: number;
-  /** Runs 2..n combined with the timing strategy; NaN with a single iteration. */
   warm: number;
   expected: unknown;
   correct: boolean | null;
   error?: string;
-  /** The thrown value, kept so the full stack can be printed after the table. */
   thrown?: unknown;
 };
 
-type DayResult = { day: number; parts: [PartResult, PartResult] };
+type DayResult = { day: number; example: boolean; parts: [PartResult, PartResult] };
 
 function getTiming(runtimes: number[], strategy: TimingStrategy): number {
   switch (strategy) {
@@ -90,11 +87,13 @@ async function runDay(day: number, opts: Required<Omit<RunOptions, "day" | "live
     await $`bun ${buildFile}`.cwd(dir);
   }
   const mod = await import(path.join(dir, "index.ts"));
-  const { iterations, timing, example } = opts;
+  const { iterations, timing } = opts;
+  const example = opts.example || mod.useExample === true;
   const p1 = !opts.part || opts.part === 1;
   const p2 = !opts.part || opts.part === 2;
   return {
     day,
+    example,
     parts: [
       await runPart(p1 ? mod.part1 : null, mod.part1Answer, iterations, timing, example),
       await runPart(p2 ? mod.part2 : null, mod.part2Answer, iterations, timing, example),
@@ -115,11 +114,6 @@ const ok = (p: PartResult) => p.ran && !p.error;
 const coldTime = (p: PartResult) => (ok(p) ? p.time : 0);
 const warmTime = (p: PartResult) => (ok(p) ? p.warm : 0);
 
-/**
- * `warmLabel` adds Warm and Total Warm columns (runs 2..n), titled with the
- * timing strategy. Leave it out for single runs, where there is no warm time.
- * Warm totals add up each part's warm time.
- */
 export function timingsTable(results: DayResult[], warmLabel?: string): string {
   type Row = { row: string[]; type: "header" | "day" | "part2" | "total" };
   const warm = Boolean(warmLabel);
@@ -137,9 +131,9 @@ export function timingsTable(results: DayResult[], warmLabel?: string): string {
   const blankTotals = Array(totalCols).fill("");
 
   const data: Row[] = [{ row: header, type: "header" }];
-  for (const { day, parts } of results) {
+  for (const { day, example, parts } of results) {
     const [a, b] = parts;
-    data.push({ row: [`Day ${day}`, "Part 1", answerCell(a), a.ran ? ms(a.time) : "", ...warmCell(a), ...sum(parts)], type: "day" });
+    data.push({ row: [`Day ${day}${example ? "\n(ex)" : ""}`, "Part 1", answerCell(a), a.ran ? ms(a.time) : "", ...warmCell(a), ...sum(parts)], type: "day" });
     data.push({ row: ["", "Part 2", answerCell(b), b.ran ? ms(b.time) : "", ...warmCell(b), ...blankTotals], type: "part2" });
   }
   const all = results.flatMap((r) => r.parts);
@@ -212,7 +206,6 @@ export async function run(opts: RunOptions = {}): Promise<{ table: string; resul
   return { table: out, results };
 }
 
-/** Print each error in full (message, code frame, stack) below the table. */
 function printErrors(results: DayResult[], loadErrors: { day: number; err: unknown }[]) {
   const show = (title: string, err: unknown) => {
     console.error(`\n💥 ${title}`);

@@ -1,11 +1,8 @@
 import nodePath from "path";
 
-/**
- * The input file for a day. Uses example.txt instead of input.txt when the
- * runner is in example mode (`bun aoc run 3 --example`).
- */
-function inputPath(dayDir: string): string {
-  return nodePath.join(dayDir, process.env.AOC_EXAMPLE ? "example.txt" : "input.txt");
+function inputPath(dayDir: string, useExample = false): string {
+  const example = useExample || Boolean(process.env.AOC_EXAMPLE);
+  return nodePath.join(dayDir, example ? "example.txt" : "input.txt");
 }
 
 async function readLines(path: string): Promise<string[]> {
