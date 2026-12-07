@@ -1,6 +1,3 @@
-
-
-
 class PriorityQueue<T> {
   private heap: T[];
   private comparator: (a: T, b: T) => number;
